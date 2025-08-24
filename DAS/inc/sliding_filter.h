@@ -3,7 +3,7 @@
 
 #include "stm32g4xx_hal.h"
 
-#define N 20 // 滤波深度，可以取8, 16, 32等，数值越大越平滑，但响应越慢
+#define N 8 // 滤波深度，可以取8, 16, 32等，数值越大越平滑，但响应越慢
 typedef struct s_sliding_filter
 {
 	float adc_buffer[N];

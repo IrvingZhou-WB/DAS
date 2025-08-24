@@ -6,6 +6,7 @@
 extern DMA_HandleTypeDef hdma_adc1;
 extern ADC_HandleTypeDef hadc1;
 extern ADC_HandleTypeDef hadc3;
+#define VREFINT_CAL (*(uint16_t*)VREFINT_CAL_ADDR)
 //this function do the init tasks, now it only gets the vref voltage
 HAL_StatusTypeDef AcquireInit(process_t * process){
 	HAL_StatusTypeDef status = HAL_OK;
@@ -29,9 +30,11 @@ HAL_StatusTypeDef AcquireInit(process_t * process){
 //	ChCofig.Rank = ADC_REGULAR_RANK_1;
 //	ChCofig.SamplingTime = ADC_SAMPLETIME_239CYCLES_5;
 //	HAL_ADC_ConfigChannel(&hadc1,&ChCofig);
+	while(HAL_ADCEx_Calibration_Start(&hadc3, ADC_SINGLE_ENDED)!=HAL_OK);
+	HAL_Delay(1);
 	HAL_ADC_Start (&hadc3);
 	if(HAL_ADC_PollForConversion(&hadc3,10) == HAL_OK){
-		process->CalValue = 3.0f * (uint32_t)0x676 / HAL_ADC_GetValue(&hadc3);
+		process->CalValue = 3.f*(float)(VREFINT_CAL) / (float)HAL_ADC_GetValue(&hadc3);
 	}
 
 	return status;
@@ -39,7 +42,7 @@ HAL_StatusTypeDef AcquireInit(process_t * process){
 static void adc_delay(int res){
 	uint32_t i;
 	if(0 == res){
-		HAL_Delay(15);
+		HAL_Delay(20);
 	}
 	else if (1 == res){
 		HAL_Delay(5);
@@ -48,106 +51,137 @@ static void adc_delay(int res){
 		HAL_Delay(1);
 	}
 	else if (3 == res){
-		for(i = 0;i<80000;i++){
+		for(i = 0;i<10000;i++){
 			__NOP();
 		};
 	}
 	else{
-		for(i = 0;i<20000;i++){
+		for(i = 0;i<2000;i++){
 			__NOP();
 		};
 	}
-	//HAL_Delay(5);
+//HAL_Delay(10);
 }
 
 static float AcquireRes(process_t * process,ADC_HandleTypeDef * adc,uint8_t i,uint8_t j){
 	float result=0;
 	uint8_t channel;
 	uint32_t datares;
+	uint32_t data_ref;
 	uint32_t single_res_sum=0;
 	uint8_t res;
+	int8_t	index;
 	uint32_t single_res[16];
-	res = 0;
-	channel = 0x08;
-	selectRes(res);
-	adc_delay(res);
-	HAL_ADC_Start (adc);
-		if( HAL_ADC_PollForConversion(adc,10) == HAL_OK){
-			datares = HAL_ADC_GetValue(adc);
-			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
-		}
-//	HAL_ADC_Start_DMA (adc,single_res,16);
-//	if(__HAL_DMA_GET_FLAG(&hdma_adc1,DMA_FLAG_TC1) == HAL_OK){
-//			for(int i=0;i<16;i++){
-//				single_res_sum += single_res[i];
-//			}
-//			datares = single_res_sum / 16;
-//			single_res_sum = 0;
-//			__HAL_DMA_CLEAR_FLAG(&hdma_adc1,DMA_FLAG_TC1);
-//		}
-	//datares_1256 = ADS1256_GetAdc(channel);
-	//if(datares_1256 & 0x800000)	datares_1256 = 0;
-	
-	if(datares < 512){
-		res = 1;
-		selectRes(res);
-		adc_delay(res);
-		HAL_ADC_Start (adc);
-		if( HAL_ADC_PollForConversion(adc,10) == HAL_OK){
-			datares = HAL_ADC_GetValue(adc);
-			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
-		}
-		//datares_1256 = ADS1256_GetAdc(channel);
-		//if(datares_1256 & 0x800000)	datares_1256 = 0;
-	}
-	
-	if(datares < 512){
-		res =2;
-		selectRes(res);
-		adc_delay(res);
-		HAL_ADC_Start (adc);
-		if( HAL_ADC_PollForConversion(adc,10) == HAL_OK){
-			datares = HAL_ADC_GetValue(adc);
-			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
-		}
-		//datares_1256 = ADS1256_GetAdc(channel);
-		//if(datares_1256 & 0x800000)	datares_1256 = 0;
-	}
-	
-	if(datares < 512){
-		res = 3;
-		selectRes(res);
-		adc_delay(res);
-		HAL_ADC_Start (adc);
-		if( HAL_ADC_PollForConversion(adc,10) == HAL_OK){
-			datares = HAL_ADC_GetValue(adc);
-			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
-		}
-		
-//		HAL_ADC_Start (adc);
-//		if(__HAL_DMA_GET_FLAG(&hdma_adc1,DMA_FLAG_TC1) == HAL_OK){
+//	res = 0;
+//	channel = 0x08;
+//	selectRes(res);
+//	adc_delay(res);
+//	HAL_ADC_Start (adc);
+//		if( HAL_ADC_PollForConversion(adc,10) == HAL_OK){
 //			datares = HAL_ADC_GetValue(adc);
 //			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
 //		}
-		//datares_1256 = ADS1256_GetAdc(channel);
-	}
-	//
-	//resetAll();
-//	process->AdcData[i][j] = datares;
-//	result = 1.212 * datares / (process->CalValue);
+////	HAL_ADC_Start_DMA (adc,single_res,16);
+////	if(__HAL_DMA_GET_FLAG(&hdma_adc1,DMA_FLAG_TC1) == HAL_OK){
+////			for(int i=0;i<16;i++){
+////				single_res_sum += single_res[i];
+////			}
+////			datares = single_res_sum / 16;
+////			single_res_sum = 0;
+////			__HAL_DMA_CLEAR_FLAG(&hdma_adc1,DMA_FLAG_TC1);
+////		}
+//	//datares_1256 = ADS1256_GetAdc(channel);
+//	//if(datares_1256 & 0x800000)	datares_1256 = 0;
+//	
+//	if(datares < 512){
+//		res = 1;
+//		selectRes(res);
+//		adc_delay(res);
+//		HAL_ADC_Start (adc);
+//		if( HAL_ADC_PollForConversion(adc,10) == HAL_OK){
+//			datares = HAL_ADC_GetValue(adc);
+//			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
+//		}
+//		//datares_1256 = ADS1256_GetAdc(channel);
+//		//if(datares_1256 & 0x800000)	datares_1256 = 0;
+//	}
+//	
+//	if(datares < 512){
+//		res = 2;
+//		selectRes(res);
+//		adc_delay(res);
+//		HAL_ADC_Start (adc);
+//		if( HAL_ADC_PollForConversion(adc,10) == HAL_OK){
+//			datares = HAL_ADC_GetValue(adc);
+//			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
+//		}
+//		//datares_1256 = ADS1256_GetAdc(channel);
+//		//if(datares_1256 & 0x800000)	datares_1256 = 0;
+//	}
+//	
+//	if(datares < 512){
+//		res = 3;
+//		selectRes(res);
+//		adc_delay(res);
+//		HAL_ADC_Start (adc);
+//		if( HAL_ADC_PollForConversion(adc,10) == HAL_OK){
+//			datares = HAL_ADC_GetValue(adc);
+//			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
+//		}
+//		
+////		HAL_ADC_Start (adc);
+////		if(__HAL_DMA_GET_FLAG(&hdma_adc1,DMA_FLAG_TC1) == HAL_OK){
+////			datares = HAL_ADC_GetValue(adc);
+////			//result = 1.212 * process->AdcData[i][j] / (process->CalValue);
+////		}
+//		//datares_1256 = ADS1256_GetAdc(channel);
+//	}
+//	//
+//	//resetAll();
+////	process->AdcData[i][j] = datares;
+////	result = 1.212 * datares / (process->CalValue);
 
-	//process->ADS1256_AdcData[i][j] = datares_1256;
-	//if (datares_1256 & 0x800000) datares_1256 |= 0xFF000000;
-	//result = (((0.596047 * (datares_1256 ^ 0x800000)) - 5000000) / 1000000);
-	
-	
-	switch(res){
-		case 0:	result = 3.3 * datares / 16384.0f;	break;
-		case 1: result = 3.3 * datares / 16384.0f;	break;
-		case 2: result = 3.3 * datares / 16384.0f;	break;
-		case 3: result = 3.3 * datares / 16384.0f;	break;
-		default:result = 0;break;
+//	//process->ADS1256_AdcData[i][j] = datares_1256;
+//	//if (datares_1256 & 0x800000) datares_1256 |= 0xFF000000;
+//	//result = (((0.596047 * (datares_1256 ^ 0x800000)) - 5000000) / 1000000);
+//	
+	while(HAL_ADCEx_Calibration_Start(&hadc3, ADC_SINGLE_ENDED)!=HAL_OK);
+	HAL_Delay(1);
+	HAL_ADC_Start (&hadc3);
+	if(HAL_ADC_PollForConversion(&hadc3,10) == HAL_OK){
+		process->CalValue = 3.f*(float)(VREFINT_CAL) / (float)HAL_ADC_GetValue(&hadc3);
 	}
+  // **核心：从低到高的自动量程循环**
+    // 从最低挡位(res=3)开始尝试
+	res = 3;
+    for (index = 3; index >= 0; index--) {
+        selectRes(res);
+        adc_delay(res); // 使用分级延时
+        HAL_ADC_Start(adc);
+        if (HAL_ADC_PollForConversion(adc, 10) == HAL_OK) {
+            datares = HAL_ADC_GetValue(adc);
+        }
+      
+        // **正确的判断逻辑：检查是否饱和**
+        // 如果读数小于3890 (约满量程的95%)，说明这个量程是合适的，可以跳出循环
+        if (datares < 13405) {
+            break;
+        }
+		else{
+			res--;
+		}
+        // 如果循环到res=0时仍然饱和，说明电阻超出了最大量程
+    }
+	if(res>3) res = 0;
+	
+	result = process->CalValue * (float)datares / 16384.0f;
+//	switch(res){
+//		case 0:	result = 3.3 * datares / 16384.0f;	break;
+//		case 1: result = 3.3 * datares / 16384.0f;	break;
+//		case 2: result = 3.3 * datares / 16384.0f;	break;
+//		case 3: result = 3.3 * datares / 16384.0f;	break;
+//		default:result = 0;break;
+//	}
 	
 	if(result > 3.0f){
 		result = 2.97f;
